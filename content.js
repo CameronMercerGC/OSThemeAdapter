@@ -175,6 +175,7 @@ function adaptBackground(element) {
       /^(IMG|VIDEO|CANVAS|IFRAME|STYLE|SCRIPT)$/.test(element.tagName)) return;
 
   restoreBackground(element);
+  if (adaptedImageFilters.has(element)) return;
   const color = getComputedStyle(element).backgroundColor;
   const match = color.match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
   if (!match) return;
@@ -197,6 +198,7 @@ function adaptGradient(element) {
   // stops. The rest of the computed gradient, including transparent fades and
   // direction, is left intact.
   restoreGradient(element);
+  if (adaptedImageFilters.has(element)) return;
   const backgroundImage = getComputedStyle(element).backgroundImage;
   if (!backgroundImage.includes('gradient(')) return;
 
@@ -308,13 +310,13 @@ function requestRefresh() {
     }
     // Batch DOM rescans to one frame and release tracking for removed elements.
     pauseObserver(() => {
-      roots.forEach(([element, includeDescendants]) => {
-        if (element.isConnected) adaptBackgrounds(element, includeDescendants);
-      });
       imageRoots.forEach(([element, resetProcessed]) => {
         if (!element.isConnected) return;
         if (resetProcessed) resetImageProcessing(element);
         invertImages(element);
+      });
+      roots.forEach(([element, includeDescendants]) => {
+        if (element.isConnected) adaptBackgrounds(element, includeDescendants);
       });
       for (const element of adaptedBackgrounds.keys()) {
         if (!element.isConnected) restoreBackground(element);
@@ -475,6 +477,10 @@ function invertImages(root = document.documentElement) {
     const isIcon = /(^|[^a-z])(icon|favicon|avatar)([^a-z]|$)/.test(name);
     const isLogo = /(^|[^a-z])(logo|brand|wordmark)([^a-z]|$)/.test(name);
     if ((settings.preserveIcons && isIcon) || (settings.preserveLogos && isLogo)) {
+      el.dataset.bgThemeProcessed = 'true';
+      return;
+    }
+    if (el.childElementCount > 0 || el.textContent.trim()) {
       el.dataset.bgThemeProcessed = 'true';
       return;
     }
@@ -723,10 +729,10 @@ function applyTheme() {
     if (settings.respectSiteTheme && hasSuitableSiteTheme(isDark)) return;
     applyThemeCSS(isDark);
 
-    if (isDark) adaptBackgrounds(document.documentElement);
     if (isDark && settings.invertImages) {
       invertImages();
     }
+    if (isDark) adaptBackgrounds(document.documentElement);
   });
 }
 

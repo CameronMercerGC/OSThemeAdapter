@@ -53,8 +53,12 @@ async function runTests() {
     'Image inversion did not preserve the original filter');
   assert(filteredImage.style.getPropertyPriority('filter') === 'important',
     'Image inversion did not preserve filter priority');
-  assert(filteredBackground.style.getPropertyValue('filter') === 'sepia(0.4) invert(1)',
-    'Background-image inversion did not preserve the original filter');
+  assert(filteredBackground.style.getPropertyValue('filter') === 'sepia(0.4)',
+    'A background-image container with text had its filter inverted');
+  assert(filteredBackground.style.getPropertyPriority('filter') === 'important',
+    'The background-image container lost its original filter priority');
+  assert(color('filtered-background', 'backgroundImage').includes('rgb(26, 26, 26)'),
+    'A text-bearing gradient background was not darkened');
 
   // A large unrelated subtree makes accidental full-document rescans visible.
   // Adding a single image should still adapt it without such a scan.
