@@ -8,7 +8,7 @@ const DEFAULT_SETTINGS = {
   invertImages: true,
   preserveIcons: true,
   preserveLogos: true,
-  colorblindMode: false,
+  colorblindMode: true,
   respectSiteTheme: true
 };
 
