@@ -128,7 +128,7 @@ owning the filter declaration.
 
 ### Automated browser tests
 
-The automated tests need Node.js and npm; CI uses Node.js 22.
+The automated tests need Node.js and npm; CI uses Node.js 26.
 [`package.json`](package.json) lists Playwright as a development dependency, and
 [`package-lock.json`](package-lock.json) locks the dependency versions. The
 extension itself does not need Node.js, npm, or Playwright to run.
