@@ -1,0 +1,12 @@
+.gitignore
+.DS_Store
+.git
+node_modules
+*.log
+*.swp
+*.swo
+*~
+dist/
+build/
+.env
+.env.local

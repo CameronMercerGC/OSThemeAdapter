@@ -1,0 +1,9 @@
+OS Theme Adapter is licensed under the GNU General Public License,
+version 3 only (GPL-3.0-only). See LICENSE for the complete terms.
+
+The extension is provided "as is", without warranty, and subject to the
+limitations of liability in sections 15-17 of LICENSE, as permitted by law.
+
+The extension's source code and editable icon artwork are included in this
+package. icons/icon-16-source.svg is the source for the 16-pixel icon;
+icons/icon-48.svg is the source for the 48-pixel and 128-pixel icons.

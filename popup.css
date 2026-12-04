@@ -1,0 +1,81 @@
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+  width: 292px;
+  margin: 0;
+  background: #fff;
+  color: #202124;
+}
+
+main {
+  padding: 14px;
+}
+
+h1 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 48px;
+  border-top: 1px solid #e8eaed;
+}
+
+.setting span {
+  display: flex;
+  flex-direction: column;
+}
+
+.setting strong {
+  font-size: 13px;
+}
+
+.setting small {
+  margin-top: 2px;
+  color: #5f6368;
+  font-size: 11px;
+}
+
+#siteStatus {
+  margin: 8px 0 0;
+  color: #5f6368;
+  font-size: 11px;
+}
+
+.setting input {
+  width: 36px;
+  height: 20px;
+  accent-color: #1a73e8;
+  flex: none;
+}
+
+.setting.disabled {
+  opacity: 0.45;
+}
+
+/* Match the popup to the browser's appearance preference. */
+@media (prefers-color-scheme: dark) {
+  body {
+    background: #202124;
+    color: #e8eaed;
+  }
+
+  .setting {
+    border-top-color: #3c4043;
+  }
+
+  .setting small {
+    color: #bdc1c6;
+  }
+
+  #siteStatus {
+    color: #bdc1c6;
+  }
+}

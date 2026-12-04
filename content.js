@@ -1,0 +1,832 @@
+/**
+ * Content script that adapts webpage themes to OS theme
+ */
+
+// Keep these fallbacks aligned with background.js and popup.js.
+const DEFAULT_SETTINGS = {
+  enabled: true,
+  invertImages: true,
+  preserveIcons: true,
+  preserveLogos: true,
+  colorblindMode: false,
+  respectSiteTheme: true
+};
+
+let settings = { ...DEFAULT_SETTINGS };
+let pausedHosts = [];
+let settingsReady = false;
+// Save the site's inline declarations so theme changes can restore them exactly.
+const adaptedBackgrounds = new Map();
+const adaptedGradients = new Map();
+const adaptedImageFilters = new Map();
+const pendingRoots = new Map();
+const pendingImageRoots = new Map();
+let refreshScheduled = false;
+let themeRefreshScheduled = false;
+
+const OBSERVER_OPTIONS = {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['class', 'style', 'src', 'srcset', 'alt', 'id']
+};
+
+function pauseObserver(callback) {
+  const pending = observer.takeRecords();
+  observer.disconnect();
+  try {
+    callback();
+  } finally {
+    // Ignore our own style writes, then process any page mutations already queued.
+    observer.observe(document.documentElement, OBSERVER_OPTIONS);
+    if (pending.length) handleMutations(pending);
+  }
+}
+
+function restoreBackground(element) {
+  const original = adaptedBackgrounds.get(element);
+  if (!original) return;
+
+  // Restore only if the page has not replaced the adapter's override.
+  if (element.style.getPropertyValue('background-color') === original.applied &&
+      element.style.getPropertyPriority('background-color') === 'important') {
+    if (original.value) {
+      element.style.setProperty('background-color', original.value, original.priority);
+    } else {
+      element.style.removeProperty('background-color');
+    }
+  }
+  adaptedBackgrounds.delete(element);
+}
+
+function restoreGradient(element) {
+  const original = adaptedGradients.get(element);
+  if (!original) return;
+
+  // Preserve page edits made after the gradient was adapted.
+  if (element.style.getPropertyValue('background-image') === original.applied &&
+      element.style.getPropertyPriority('background-image') === 'important') {
+    if (original.value) {
+      element.style.setProperty('background-image', original.value, original.priority);
+    } else {
+      element.style.removeProperty('background-image');
+    }
+  }
+  adaptedGradients.delete(element);
+}
+
+function restoreImageFilter(element) {
+  const original = adaptedImageFilters.get(element);
+  if (!original) return;
+
+  if (element.style.getPropertyValue('filter') === original.applied &&
+      element.style.getPropertyPriority('filter') === original.appliedPriority) {
+    if (original.value) {
+      element.style.setProperty('filter', original.value, original.priority);
+    } else {
+      element.style.removeProperty('filter');
+    }
+  }
+  adaptedImageFilters.delete(element);
+}
+
+function getLuminance(red, green, blue) {
+  // Relative luminance lets the adapter leave already-dark surfaces unchanged.
+  const luminance = [red, green, blue].map((channel) => {
+    const value = Number(channel) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * luminance[0] + 0.7152 * luminance[1] + 0.0722 * luminance[2];
+}
+
+function getOpaqueColorLuminance(color) {
+  const match = color.match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+  if (!match || (match[4] !== undefined && Number(match[4]) < 1)) return null;
+  return getLuminance(match[1], match[2], match[3]);
+}
+
+function isSitePaused() {
+  const hostname = window.location.hostname.toLowerCase();
+  return hostname !== '' && pausedHosts.includes(hostname);
+}
+
+function hasSuitableSiteTheme(isDark) {
+  if (!document.body) return false;
+
+  const rootStyle = getComputedStyle(document.documentElement);
+  const supportedSchemes = rootStyle.colorScheme.trim().split(/\s+/);
+  const declaredScheme = supportedSchemes.length === 1 &&
+    (supportedSchemes[0] === 'dark' || supportedSchemes[0] === 'light')
+    ? supportedSchemes[0]
+    : null;
+  let surfaceLuminance = null;
+
+  for (const element of [document.body, document.documentElement]) {
+    surfaceLuminance = getOpaqueColorLuminance(getComputedStyle(element).backgroundColor);
+    if (surfaceLuminance !== null) break;
+  }
+  if (surfaceLuminance === null) return false;
+
+  const surfaceScheme = surfaceLuminance <= 0.2 ? 'dark' :
+    surfaceLuminance >= 0.8 ? 'light' : null;
+  if (!surfaceScheme) return false;
+
+  const textLuminance = getOpaqueColorLuminance(getComputedStyle(document.body).color);
+  if (textLuminance === null) return false;
+
+  const lighter = Math.max(surfaceLuminance, textLuminance);
+  const darker = Math.min(surfaceLuminance, textLuminance);
+  const contrast = (lighter + 0.05) / (darker + 0.05);
+  if (contrast < 4.5) return false;
+
+  const themeMatchesDeclaration = declaredScheme === surfaceScheme;
+  const osScheme = isDark ? 'dark' : 'light';
+  const themeMatchesOS = surfaceScheme === osScheme;
+  return themeMatchesDeclaration || themeMatchesOS;
+}
+
+function isSiteThemeRespected() {
+  return settings.respectSiteTheme &&
+    !document.getElementById('os-theme-adapter-styles') &&
+    hasSuitableSiteTheme(getOSTheme() === 'dark');
+}
+
+function adaptBackground(element) {
+  if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml' ||
+      /^(IMG|VIDEO|CANVAS|IFRAME|STYLE|SCRIPT)$/.test(element.tagName)) return;
+
+  restoreBackground(element);
+  const color = getComputedStyle(element).backgroundColor;
+  const match = color.match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
+  if (!match) return;
+
+  const alpha = match[4] === undefined ? 1 : Number(match[4]);
+  // Keep transparent and dark backgrounds intact; only adapt light surfaces.
+  if (alpha === 0 || getLuminance(match[1], match[2], match[3]) <= 0.12) return;
+
+  const original = {
+    value: element.style.getPropertyValue('background-color'),
+    priority: element.style.getPropertyPriority('background-color')
+  };
+  element.style.setProperty('background-color', `rgba(26, 26, 26, ${alpha})`, 'important');
+  original.applied = element.style.getPropertyValue('background-color');
+  adaptedBackgrounds.set(element, original);
+}
+
+function adaptGradient(element) {
+  restoreGradient(element);
+  const backgroundImage = getComputedStyle(element).backgroundImage;
+  if (!backgroundImage.includes('gradient(')) return;
+
+  const adapted = backgroundImage.replace(/rgba?\([^)]*\)/gi, (color) => {
+    const match = color.match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+    if (!match) return color;
+
+    const alpha = match[4] === undefined ? 1 : Number(match[4]);
+    // Retain transparent fades and dark gradient stops.
+    if (alpha === 0 || getLuminance(match[1], match[2], match[3]) <= 0.12) return color;
+    return `rgba(26, 26, 26, ${alpha})`;
+  });
+  if (adapted === backgroundImage) return;
+
+  const original = {
+    value: element.style.getPropertyValue('background-image'),
+    priority: element.style.getPropertyPriority('background-image')
+  };
+  element.style.setProperty('background-image', adapted, 'important');
+  original.applied = element.style.getPropertyValue('background-image');
+  adaptedGradients.set(element, original);
+}
+
+function adaptBackgrounds(root, includeDescendants = true) {
+  if (root.nodeType !== 1) return;
+  adaptBackground(root);
+  adaptGradient(root);
+  if (includeDescendants) {
+    root.querySelectorAll('*').forEach((element) => {
+      adaptBackground(element);
+      adaptGradient(element);
+    });
+  }
+}
+
+function addPendingRoot(root, includeDescendants) {
+  if (!root || root.nodeType !== 1) return;
+
+  for (const [pending, pendingDescendants] of pendingRoots) {
+    if (pending === root || pending === document.documentElement ||
+        (pendingDescendants && pending.contains(root))) {
+      pendingRoots.set(pending, pendingDescendants || includeDescendants);
+      return;
+    }
+  }
+  if (includeDescendants) {
+    for (const [pending, pendingDescendants] of pendingRoots) {
+      if (root.contains(pending)) {
+        includeDescendants ||= pendingDescendants;
+        pendingRoots.delete(pending);
+      }
+    }
+  }
+  pendingRoots.set(root, includeDescendants);
+}
+
+function addPendingImageRoot(root, resetProcessed) {
+  if (!root || root.nodeType !== 1) return;
+
+  for (const [pending, pendingReset] of pendingImageRoots) {
+    if (pending === document.documentElement || pending.contains(root)) {
+      pendingImageRoots.set(pending, pendingReset || resetProcessed);
+      return;
+    }
+  }
+  if (root === document.documentElement) {
+    for (const reset of pendingImageRoots.values()) resetProcessed ||= reset;
+    pendingImageRoots.clear();
+  } else {
+    for (const [pending, pendingReset] of pendingImageRoots) {
+      if (root.contains(pending)) {
+        resetProcessed ||= pendingReset;
+        pendingImageRoots.delete(pending);
+      }
+    }
+  }
+  pendingImageRoots.set(root, resetProcessed);
+}
+
+function requestRefresh() {
+  if (refreshScheduled) return;
+  refreshScheduled = true;
+  requestAnimationFrame(() => {
+    refreshScheduled = false;
+    const roots = Array.from(pendingRoots.entries());
+    const imageRoots = Array.from(pendingImageRoots.entries());
+    pendingRoots.clear();
+    pendingImageRoots.clear();
+    const shouldAdapt = settingsReady && settings.enabled && !isSitePaused() &&
+      getOSTheme() === 'dark' && !isSiteThemeRespected();
+    if (!shouldAdapt) {
+      for (const element of adaptedBackgrounds.keys()) {
+        if (!element.isConnected) restoreBackground(element);
+      }
+      for (const element of adaptedGradients.keys()) {
+        if (!element.isConnected) restoreGradient(element);
+      }
+      for (const element of adaptedImageFilters.keys()) {
+        if (!element.isConnected) restoreImageFilter(element);
+      }
+      return;
+    }
+    // Batch DOM rescans to one frame and release tracking for removed elements.
+    pauseObserver(() => {
+      roots.forEach(([element, includeDescendants]) => {
+        if (element.isConnected) adaptBackgrounds(element, includeDescendants);
+      });
+      imageRoots.forEach(([element, resetProcessed]) => {
+        if (!element.isConnected) return;
+        if (resetProcessed) resetImageProcessing(element);
+        invertImages(element);
+      });
+      for (const element of adaptedBackgrounds.keys()) {
+        if (!element.isConnected) restoreBackground(element);
+      }
+      for (const element of adaptedGradients.keys()) {
+        if (!element.isConnected) restoreGradient(element);
+      }
+      for (const element of adaptedImageFilters.keys()) {
+        if (!element.isConnected) restoreImageFilter(element);
+      }
+    });
+  });
+}
+
+function scheduleBackgroundRefresh(root, includeDescendants = true) {
+  addPendingRoot(root, includeDescendants);
+  requestRefresh();
+}
+
+function scheduleImageRefresh(root, resetProcessed) {
+  addPendingImageRoot(root, resetProcessed);
+  requestRefresh();
+}
+
+function scheduleThemeRefresh() {
+  if (themeRefreshScheduled) return;
+  themeRefreshScheduled = true;
+  requestAnimationFrame(() => {
+    themeRefreshScheduled = false;
+    applyTheme();
+  });
+}
+
+// Detect OS theme preference
+function getOSTheme() {
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
+}
+
+// Listen for OS theme changes
+function observeThemeChanges() {
+  const darkModeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  darkModeQuery.addEventListener('change', () => {
+    applyTheme();
+  });
+}
+
+// Analyze if an image is likely a logo/icon (small, aspect ratio close to 1:1)
+function isLikelyIcon(img) {
+  const width = img.naturalWidth || img.width;
+  const height = img.naturalHeight || img.height;
+  
+  if (!width || !height) return false;
+  
+  // Icons are typically small
+  if (width > 300 || height > 300) return false;
+  
+  // Icons typically have aspect ratio close to 1:1
+  const aspectRatio = width / height;
+  if (aspectRatio < 0.5 || aspectRatio > 2) return false;
+  
+  return true;
+}
+
+function hasIconOrLogoPattern(img) {
+  const name = [
+    img.className && typeof img.className === 'string' ? img.className : '',
+    img.id || '',
+    img.getAttribute('alt') || '',
+    img.getAttribute('src') || ''
+  ].join(' ').toLowerCase();
+
+  // Word boundaries avoid treating unrelated names containing "icon" as icons.
+  return {
+    icon: /(^|[^a-z])(icon|favicon|avatar)([^a-z]|$)/.test(name),
+    logo: /(^|[^a-z])(logo|brand|wordmark)([^a-z]|$)/.test(name)
+  };
+}
+
+function setImageInversion(element, marker) {
+  const original = {
+    value: element.style.getPropertyValue('filter'),
+    priority: element.style.getPropertyPriority('filter')
+  };
+  const existingFilter = original.value.trim();
+  // Compose inversion with the site's filter; the original declaration is kept for restoration.
+  const filter = existingFilter && existingFilter !== 'none'
+    ? `${existingFilter} invert(1)`
+    : 'invert(1)';
+
+  element.style.setProperty('filter', filter, original.priority);
+  original.applied = element.style.getPropertyValue('filter');
+  original.appliedPriority = element.style.getPropertyPriority('filter');
+  adaptedImageFilters.set(element, original);
+  element.dataset[marker] = 'true';
+}
+
+function resetImageProcessing(element) {
+  restoreImageFilter(element);
+  delete element.dataset.themeProcessed;
+  delete element.dataset.bgThemeProcessed;
+}
+
+function getElementsWithin(root, selector) {
+  const elements = [];
+  if (root.matches && root.matches(selector)) elements.push(root);
+  elements.push(...root.querySelectorAll(selector));
+  return elements;
+}
+
+// Process only the supplied subtree so dynamic additions don't rescan the whole page.
+function invertImages(root = document.documentElement) {
+  if (!settings.invertImages) return;
+
+  const images = getElementsWithin(root, 'img');
+  images.forEach(img => {
+    // Processed markers also prevent skipped images from being reconsidered on every mutation.
+    if (img.dataset.themeProcessed) return;
+    
+    // Skip common logo/icon patterns
+    const patterns = hasIconOrLogoPattern(img);
+    if ((settings.preserveLogos && patterns.logo) ||
+        (settings.preserveIcons && patterns.icon)) {
+      img.dataset.themeProcessed = 'true';
+      return;
+    }
+    
+    // Skip images that are likely icons
+    if (settings.preserveIcons && isLikelyIcon(img)) {
+      img.dataset.themeProcessed = 'true';
+      return;
+    }
+    
+    // Skip images with specific data attributes
+    if (img.dataset.noThemeInvert === 'true') {
+      img.dataset.themeProcessed = 'true';
+      return;
+    }
+    
+    setImageInversion(img, 'themeProcessed');
+  });
+  
+  // Only inline background-image declarations are discoverable through this selector.
+  getElementsWithin(root, '[style*="background-image"]').forEach(el => {
+    if (el.dataset.bgThemeProcessed || el.dataset.themeProcessed) return;
+    const name = [
+      el.className && typeof el.className === 'string' ? el.className : '',
+      el.id || ''
+    ].join(' ').toLowerCase();
+    const isIcon = /(^|[^a-z])(icon|favicon|avatar)([^a-z]|$)/.test(name);
+    const isLogo = /(^|[^a-z])(logo|brand|wordmark)([^a-z]|$)/.test(name);
+    if ((settings.preserveIcons && isIcon) || (settings.preserveLogos && isLogo)) {
+      el.dataset.bgThemeProcessed = 'true';
+      return;
+    }
+    setImageInversion(el, 'bgThemeProcessed');
+  });
+}
+
+// Remove image inversions
+function removeImageInversions() {
+  document.querySelectorAll('[data-theme-processed="true"]').forEach(img => {
+    restoreImageFilter(img);
+    delete img.dataset.themeProcessed;
+  });
+  
+  document.querySelectorAll('[data-bg-theme-processed="true"]').forEach(el => {
+    restoreImageFilter(el);
+    delete el.dataset.bgThemeProcessed;
+  });
+  for (const element of adaptedImageFilters.keys()) {
+    if (!element.isConnected) restoreImageFilter(element);
+  }
+}
+
+// Apply comprehensive theme via CSS injection
+function applyThemeCSS(isDark) {
+  let styleId = 'os-theme-adapter-styles';
+  let existingStyle = document.getElementById(styleId);
+  
+  // Rebuild the single adapter stylesheet so settings and theme changes replace old rules.
+  if (existingStyle) {
+    existingStyle.remove();
+  }
+  
+  const style = document.createElement('style');
+  style.id = styleId;
+  
+  if (isDark) {
+    style.textContent = `
+      * {
+        color-scheme: dark;
+      }
+      
+      /* Override light backgrounds */
+      html, body {
+        background-color: #1a1a1a !important;
+        color: #e0e0e0 !important;
+      }
+      
+      /* Text and content */
+      p, span, div, a, li, td, th, label, button, input, textarea, select,
+      h1, h2, h3, h4, h5, h6, strong, b, em, i, small, summary, dialog,
+      main, article, section, header, nav, aside, footer, figcaption, caption, dt, dd {
+        color: #e0e0e0 !important;
+      }
+      
+      /* Links */
+      a {
+        color: #64b5f6 !important;
+      }
+      a:visited {
+        color: #ce93d8 !important;
+      }
+      a:hover {
+        color: #81d4fa !important;
+      }
+      
+      /* Backgrounds */
+      .container, .content, main, article, section {
+        background-color: #121212 !important;
+      }
+      
+      /* Cards and elevated surfaces */
+      .card, .panel, .box, [role="article"], [role="region"] {
+        background-color: #1e1e1e !important;
+        color: #e0e0e0 !important;
+      }
+      
+      /* Headers and nav */
+      header, nav, .header, .navbar, .navigation {
+        background-color: #0d0d0d !important;
+        color: #e0e0e0 !important;
+        border-bottom-color: #333333 !important;
+      }
+      
+      /* Inputs and form elements */
+      input, textarea, select {
+        background-color: #2a2a2a !important;
+        color: #e0e0e0 !important;
+        border-color: #444444 !important;
+      }
+      
+      input::placeholder {
+        color: #999999 !important;
+      }
+      
+      /* Code blocks */
+      code, pre {
+        background-color: #1e1e1e !important;
+        color: #ce93d8 !important;
+      }
+      
+      /* Tables */
+      table {
+        border-color: #333333 !important;
+      }
+      
+      tr {
+        background-color: #1a1a1a !important;
+      }
+      
+      thead {
+        background-color: #0d0d0d !important;
+      }
+      
+      /* Blockquotes */
+      blockquote {
+        background-color: #1e1e1e !important;
+        border-left-color: #444444 !important;
+        color: #c0c0c0 !important;
+      }
+      
+      /* Buttons */
+      button, .btn, .button, input[type="button"], input[type="submit"] {
+        background-color: #2a5f8f !important;
+        color: #e0e0e0 !important;
+        border-color: #3a7faf !important;
+      }
+      
+      button:hover, .btn:hover, .button:hover {
+        background-color: #3a7faf !important;
+      }
+      
+      /* Borders and dividers */
+      hr, .divider {
+        border-color: #333333 !important;
+      }
+      
+      /* Highlighting */
+      mark, .highlight {
+        background-color: #4a4a2a !important;
+        color: #e0e0e0 !important;
+      }
+    `;
+  } else {
+    // Light mode - ensure light theme
+    style.textContent = `
+      * {
+        color-scheme: light;
+      }
+      
+      html, body {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+      }
+      
+      p, span, div, li, td, th, label {
+        color: #000000 !important;
+      }
+      
+      a {
+        color: #0066cc !important;
+      }
+      
+      a:visited {
+        color: #663399 !important;
+      }
+      
+      input, textarea, select {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+        border-color: #cccccc !important;
+      }
+      
+      code, pre {
+        background-color: #f5f5f5 !important;
+        color: #c41a16 !important;
+      }
+    `;
+  }
+
+  if (settings.colorblindMode) {
+    style.textContent += isDark ? `
+      a, a:hover {
+        color: #56b4e9 !important;
+        text-decoration: underline !important;
+        text-decoration-thickness: 0.12em !important;
+        text-underline-offset: 0.15em !important;
+      }
+
+      a:visited {
+        color: #f0e442 !important;
+        text-decoration-style: double !important;
+      }
+
+      :focus-visible {
+        outline: 3px solid #f0e442 !important;
+        outline-offset: 2px !important;
+      }
+
+      button, [role="button"], input[type="button"], input[type="submit"] {
+        border: 2px solid currentColor !important;
+      }
+    ` : `
+      a, a:hover {
+        color: #005a8d !important;
+        text-decoration: underline !important;
+        text-decoration-thickness: 0.12em !important;
+        text-underline-offset: 0.15em !important;
+      }
+
+      a:visited {
+        color: #8a4f00 !important;
+        text-decoration-style: double !important;
+      }
+
+      :focus-visible {
+        outline: 3px solid #005a8d !important;
+        outline-offset: 2px !important;
+      }
+
+      button, [role="button"], input[type="button"], input[type="submit"] {
+        border: 2px solid currentColor !important;
+      }
+    `;
+  }
+  
+  document.documentElement.appendChild(style);
+}
+
+// Main theme application function
+function applyTheme() {
+  pauseObserver(() => {
+    // Restore prior overrides before applying the new mode to avoid compounding changes.
+    for (const element of adaptedBackgrounds.keys()) restoreBackground(element);
+    for (const element of adaptedGradients.keys()) restoreGradient(element);
+    removeImageInversions();
+    const existingStyle = document.getElementById('os-theme-adapter-styles');
+    if (existingStyle) existingStyle.remove();
+    if (!settingsReady || !settings.enabled || isSitePaused()) return;
+
+    const isDark = getOSTheme() === 'dark';
+    if (settings.respectSiteTheme && hasSuitableSiteTheme(isDark)) return;
+    applyThemeCSS(isDark);
+
+    if (isDark) adaptBackgrounds(document.documentElement);
+    if (isDark && settings.invertImages) {
+      invertImages();
+    }
+  });
+}
+
+function refreshThemeSettings() {
+  chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS), (stored) => {
+    if (chrome.runtime.lastError) {
+      console.error('OS Theme Adapter could not read synced settings:', chrome.runtime.lastError);
+      return;
+    }
+    // Ignore malformed stored values and fall back to the defaults for each setting.
+    settings = { ...DEFAULT_SETTINGS, ...Object.fromEntries(
+      Object.entries(stored).filter(([, value]) => typeof value === 'boolean')
+    ) };
+    chrome.storage.local.get({ pausedHosts: [] }, (localSettings) => {
+      if (chrome.runtime.lastError) {
+        console.error('OS Theme Adapter could not read paused hosts:', chrome.runtime.lastError);
+        return;
+      }
+      pausedHosts = Array.isArray(localSettings.pausedHosts)
+        ? localSettings.pausedHosts
+          .filter((host) => typeof host === 'string')
+          .map((host) => host.toLowerCase())
+        : [];
+      settingsReady = true;
+      applyTheme();
+    });
+  });
+}
+
+function handleMutations(mutations) {
+  if (!settingsReady || !settings.enabled || isSitePaused()) return;
+
+  let stylesChanged = false;
+  let rootThemeChanged = false;
+  const backgroundRoots = new Map();
+  const imageRoots = new Map();
+  const addBackgroundRoot = (root, includeDescendants) => {
+    backgroundRoots.set(root, backgroundRoots.get(root) === true || includeDescendants);
+  };
+
+  mutations.forEach((mutation) => {
+    // New stylesheets can change computed colors throughout the document.
+    if (mutation.target.nodeName === 'STYLE' || mutation.target.nodeName === 'LINK') {
+      stylesChanged = true;
+    }
+    if (mutation.type === 'attributes') {
+      if (mutation.target === document.documentElement || mutation.target === document.body) {
+        rootThemeChanged = true;
+        if (!settings.respectSiteTheme) addBackgroundRoot(mutation.target, true);
+      } else {
+        addBackgroundRoot(mutation.target, true);
+      }
+      if (mutation.target.matches('img') ||
+          mutation.target.dataset.bgThemeProcessed ||
+          mutation.target.matches('[style*="background-image"]')) {
+        imageRoots.set(mutation.target, true);
+      }
+    }
+    mutation.addedNodes.forEach((node) => {
+      if (node.nodeType !== 1) return;
+      if (node.matches('style, link[rel="stylesheet"]') ||
+          node.querySelector('style, link[rel="stylesheet"]')) stylesChanged = true;
+      addBackgroundRoot(node, true);
+      if (node.matches('img, [style*="background-image"]') ||
+          node.querySelector('img, [style*="background-image"]')) {
+        imageRoots.set(node, false);
+      }
+    });
+    mutation.removedNodes.forEach((node) => {
+      if (node.nodeType !== 1) return;
+      if (node.matches('style, link[rel="stylesheet"]') ||
+          node.querySelector('style, link[rel="stylesheet"]')) stylesChanged = true;
+      addBackgroundRoot(mutation.target, false);
+    });
+  });
+
+  if (stylesChanged && settings.respectSiteTheme) {
+    scheduleThemeRefresh();
+    return;
+  }
+  if (stylesChanged) addBackgroundRoot(document.documentElement, true);
+  if (rootThemeChanged && settings.respectSiteTheme) {
+    scheduleThemeRefresh();
+    return;
+  }
+
+  backgroundRoots.forEach((includeDescendants, root) =>
+    scheduleBackgroundRefresh(root, includeDescendants));
+  imageRoots.forEach((resetProcessed, root) => scheduleImageRefresh(root, resetProcessed));
+}
+
+const observer = new MutationObserver(handleMutations);
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  // Sync-storage updates also arrive here when the popup changes a preference.
+  if (areaName === 'local') {
+    if (changes.pausedHosts) {
+      pausedHosts = Array.isArray(changes.pausedHosts.newValue)
+        ? changes.pausedHosts.newValue
+          .filter((host) => typeof host === 'string')
+          .map((host) => host.toLowerCase())
+        : [];
+      applyTheme();
+    }
+    return;
+  }
+  if (areaName !== 'sync') return;
+
+  let changed = false;
+  Object.keys(DEFAULT_SETTINGS).forEach((key) => {
+    if (changes[key]) {
+      settings[key] = changes[key].newValue;
+      changed = true;
+    }
+  });
+
+  if (changed) {
+    applyTheme();
+  }
+});
+
+if (document.readyState === 'loading') {
+  // Wait until the document tree is ready before reading settings and injecting styles.
+  document.addEventListener('DOMContentLoaded', refreshThemeSettings);
+} else {
+  refreshThemeSettings();
+}
+
+observer.observe(document.documentElement, OBSERVER_OPTIONS);
+
+document.addEventListener('load', (event) => {
+  // Stylesheet load events do not bubble, so listen during capture.
+  if (event.target.matches && event.target.matches('link[rel="stylesheet"]')) {
+    if (settings.respectSiteTheme) {
+      scheduleThemeRefresh();
+    } else {
+      scheduleBackgroundRefresh(document.documentElement);
+    }
+  }
+}, true);
+
+observeThemeChanges();

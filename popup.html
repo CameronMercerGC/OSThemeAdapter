@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>OS Theme Adapter</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main>
+      <h1>OS Theme Adapter</h1>
+
+      <label class="setting">
+        <span>
+          <strong>Theme adaptation</strong>
+          <small>Apply the OS theme to pages</small>
+        </span>
+        <input id="enabled" type="checkbox">
+      </label>
+
+      <label class="setting">
+        <span>
+          <strong>Invert images</strong>
+          <small>Adapt images in dark mode</small>
+        </span>
+        <input id="invertImages" type="checkbox">
+      </label>
+
+      <!-- Preservation controls only apply while image inversion is active. -->
+      <label class="setting" data-dependent="enabled invertImages">
+        <span>
+          <strong>Preserve icons</strong>
+          <small>Do not invert detected icons</small>
+        </span>
+        <input id="preserveIcons" type="checkbox">
+      </label>
+
+      <label class="setting" data-dependent="enabled invertImages">
+        <span>
+          <strong>Preserve logos</strong>
+          <small>Do not invert logo images</small>
+        </span>
+        <input id="preserveLogos" type="checkbox">
+      </label>
+
+      <label class="setting">
+        <span>
+          <strong>Colorblind-friendly cues</strong>
+          <small>Use clear link, focus, and button cues</small>
+        </span>
+        <input id="colorblindMode" type="checkbox">
+      </label>
+
+      <label class="setting">
+        <span>
+          <strong>Respect site theme</strong>
+          <small>Leave pages with a clear existing theme unchanged</small>
+        </span>
+        <input id="respectSiteTheme" type="checkbox">
+      </label>
+
+      <label class="setting">
+        <span>
+          <strong>Pause on this site</strong>
+          <small>Do not adapt this hostname in any tab</small>
+        </span>
+        <input id="pauseOnSite" type="checkbox" disabled>
+      </label>
+      <p id="siteStatus" role="status" aria-live="polite"></p>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

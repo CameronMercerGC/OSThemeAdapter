@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OS Theme Adapter - Test Page</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #ffffff;
+            color: #000000;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        h1, h2, h3 {
+            color: #000000;
+        }
+        
+        header {
+            background-color: #f0f0f0;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+        }
+        
+        .card {
+            background-color: #ffffff;
+            border: 1px solid #ddd;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        
+        .sample-link {
+            color: #0066cc;
+        }
+        
+        .sample-link:visited {
+            color: #663399;
+        }
+        
+        code {
+            background-color: #f5f5f5;
+            padding: 2px 6px;
+            border-radius: 3px;
+            color: #c41a16;
+        }
+        
+        pre {
+            background-color: #f5f5f5;
+            padding: 15px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        
+        input, textarea, select {
+            background-color: #ffffff;
+            color: #000000;
+            border: 1px solid #cccccc;
+            padding: 8px;
+            border-radius: 4px;
+            font-family: inherit;
+        }
+        
+        button {
+            background-color: #0066cc;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        
+        button:hover {
+            background-color: #0052a3;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        
+        th {
+            background-color: #f0f0f0;
+            color: #000000;
+        }
+        
+        .image-section {
+            margin: 30px 0;
+        }
+        
+        .image-section img {
+            max-width: 100%;
+            height: auto;
+            margin: 10px 0;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        
+        .logo-example {
+            display: inline-block;
+            margin-right: 20px;
+        }
+        
+        blockquote {
+            background-color: #f9f9f9;
+            border-left: 4px solid #ddd;
+            margin: 0;
+            padding: 15px 20px;
+            color: #666;
+        }
+
+        .dynamic-fixture {
+            background-color: #ffffff;
+            border: 1px solid #ddd;
+            margin-top: 16px;
+            padding: 16px;
+        }
+
+        .dynamic-fixture img {
+            display: block;
+            max-width: 100%;
+            margin-top: 12px;
+        }
+
+        .dynamic-background {
+            height: 48px;
+            margin-top: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🌓 OS Theme Adapter - Test Page</h1>
+            <p>This page tests the theme adaptation extension. Try switching your OS to dark mode!</p>
+        </header>
+        
+        <div class="card">
+            <h2>Welcome to the Theme Test Page</h2>
+            <p>This extension automatically adapts this page's theme to match your operating system preferences.</p>
+            <p>Try this:</p>
+            <ol>
+                <li>Change your OS theme (Windows: Settings → Personalization → Colors → Dark/Light)</li>
+                <li>Refresh this page</li>
+                <li>Watch the theme change automatically!</li>
+            </ol>
+        </div>
+        
+        <div class="card">
+            <h2>Typography & Links</h2>
+            <p>This is regular paragraph text. Here's a <a href="#" class="sample-link">sample link</a> that changes color based on theme.</p>
+            <p>You can also test <strong>bold text</strong> and <em>italic text</em>.</p>
+        </div>
+        
+        <div class="card">
+            <h2>Code Examples</h2>
+            <p>Inline code: <code>console.log('Hello World')</code></p>
+            <pre><code>function adaptTheme() {
+  if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    // Apply dark theme
+  }
+}</code></pre>
+        </div>
+        
+        <div class="card">
+            <h2>Forms & Inputs</h2>
+            <form>
+                <label for="name">Name:</label><br>
+                <input type="text" id="name" name="name" placeholder="Enter your name"><br><br>
+                
+                <label for="message">Message:</label><br>
+                <textarea id="message" name="message" rows="4" placeholder="Enter your message"></textarea><br><br>
+                
+                <label for="color">Choose Color:</label><br>
+                <select id="color" name="color">
+                    <option>Red</option>
+                    <option>Green</option>
+                    <option>Blue</option>
+                </select><br><br>
+                
+                <button type="submit">Submit</button>
+            </form>
+        </div>
+        
+        <div class="card">
+            <h2>Tables</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Feature</th>
+                        <th>Status</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Dark Mode</td>
+                        <td>✅ Working</td>
+                        <td>Automatically detects OS dark mode</td>
+                    </tr>
+                    <tr>
+                        <td>Light Mode</td>
+                        <td>✅ Working</td>
+                        <td>Automatically detects OS light mode</td>
+                    </tr>
+                    <tr>
+                        <td>Image Inversion</td>
+                        <td>✅ Working</td>
+                        <td>Smart inversion for dark mode</td>
+                    </tr>
+                    <tr>
+                        <td>Dynamic Content</td>
+                        <td>✅ Working</td>
+                        <td>Applies theme to new content</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        
+        <div class="card">
+            <h2>Blockquotes</h2>
+            <blockquote>
+                "The best way to predict the future is to invent it." - Alan Kay
+            </blockquote>
+        </div>
+        
+        <div class="card image-section">
+            <h2>Images & Icons</h2>
+            <p>The extension intelligently inverts images in dark mode while preserving logos and icons:</p>
+            
+            <h3>Sample Photo (Will be inverted in dark mode):</h3>
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='300' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23e0e0e0'/%3E%3Ctext x='200' y='150' text-anchor='middle' dy='.3em' font-size='20' fill='%23333'%3ESample Photo%3C/text%3E%3C/svg%3E" alt="Sample photo">
+            
+            <h3>Logo Example (Won't be inverted):</h3>
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23f0f0f0'/%3E%3Ctext x='50' y='50' text-anchor='middle' dy='.3em' font-size='14' font-weight='bold' fill='%23333'%3ELOGO%3C/text%3E%3C/svg%3E" alt="Logo" class="logo-example">
+            
+            <h3>Icon Example (Won't be inverted):</h3>
+            <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='50' height='50' viewBox='0 0 50 50'%3E%3Ccircle cx='25' cy='25' r='25' fill='%23e3f2fd'/%3E%3Ctext x='25' y='30' text-anchor='middle' font-size='30' fill='%23333'%3E★%3C/text%3E%3C/svg%3E" alt="Icon">
+        </div>
+        
+        <div class="card">
+            <h2>Dynamic content & style restoration</h2>
+            <p>Add or remove content after the page loads to check dynamic adaptation.
+                The sample image and gradient start with their own filters.</p>
+            <button type="button" id="add-dynamic-content">Add dynamic content</button>
+            <button type="button" id="remove-dynamic-content">Remove dynamic content</button>
+            <div id="dynamic-content" aria-live="polite"></div>
+        </div>
+
+        <div class="card">
+            <h2>How to Test</h2>
+            <ol>
+                <li><strong>Windows:</strong> Settings → Personalization → Colors → Toggle Dark/Light mode</li>
+                <li><strong>macOS:</strong> System Preferences → General → Appearance → Dark/Light</li>
+                <li><strong>Linux:</strong> Settings → Appearance → Dark/Light theme</li>
+                <li>Refresh this page (Ctrl+Shift+R or Cmd+Shift+R)</li>
+                <li>Watch all colors adapt instantly!</li>
+            </ol>
+        </div>
+        
+        <div class="card">
+            <h2>Features Demonstrated</h2>
+            <ul>
+                <li>✅ Automatic OS theme detection</li>
+                <li>✅ Comprehensive CSS color transformation</li>
+                <li>✅ Intelligent image inversion in dark mode</li>
+                <li>✅ Proper text contrast for readability</li>
+                <li>✅ Form element styling</li>
+                <li>✅ Table styling</li>
+                <li>✅ Code block formatting</li>
+                <li>✅ Link color adaptation</li>
+                <li>✅ Dynamic content support</li>
+            </ul>
+        </div>
+    </div>
+    <script>
+        const dynamicContent = document.getElementById('dynamic-content');
+        const addDynamicContent = document.getElementById('add-dynamic-content');
+        const removeDynamicContent = document.getElementById('remove-dynamic-content');
+
+        addDynamicContent.addEventListener('click', () => {
+            if (dynamicContent.firstElementChild) return;
+
+            const fixture = document.createElement('section');
+            fixture.className = 'dynamic-fixture';
+            fixture.innerHTML = '<strong>Inserted after page load</strong>';
+
+            const image = document.createElement('img');
+            image.src = document.querySelector('.image-section img').src;
+            image.width = 400;
+            image.height = 300;
+            image.alt = 'Dynamic image with a pre-existing filter';
+            image.style.setProperty('filter', 'grayscale(0.5)', 'important');
+            fixture.appendChild(image);
+
+            const background = document.createElement('div');
+            background.className = 'dynamic-background';
+            background.style.backgroundImage = 'linear-gradient(to bottom, transparent, white)';
+            background.style.setProperty('filter', 'sepia(0.4)', 'important');
+            fixture.appendChild(background);
+
+            dynamicContent.appendChild(fixture);
+        });
+
+        removeDynamicContent.addEventListener('click', () => {
+            dynamicContent.replaceChildren();
+        });
+    </script>
+</body>
+</html>
