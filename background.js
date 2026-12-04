@@ -1,5 +1,7 @@
 /**
- * Service Worker
+ * Extension service worker: initialize missing preferences when the extension
+ * is installed or updated. Existing boolean values are deliberately retained,
+ * so an update does not reset a user's choices.
  */
 
 // Keep defaults consistent with content.js and popup.js.
@@ -12,6 +14,8 @@ const DEFAULT_SETTINGS = {
   respectSiteTheme: true
 };
 
+// Read the existing settings before writing: storage.set merges keys, but
+// blindly writing every default here would still replace saved preferences.
 chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS), (stored) => {
     if (chrome.runtime.lastError) {

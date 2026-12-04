@@ -4,6 +4,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
+// Serve only known fixtures and extension files from the repository.
+// This keeps browser tests independent of the current working directory and avoids
+// exposing arbitrary paths through the local HTTP server.
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const files = new Map([
   ['/tests/theme-rendering.html', ['tests/theme-rendering.html', 'text/html']],
@@ -17,6 +20,8 @@ const files = new Map([
 ]);
 
 const server = createServer(async (request, response) => {
+  // Ignore query strings when looking up a fixture, and return a real failure
+  // for missing files so a broken test setup cannot look like a passing test.
   const file = files.get(new URL(request.url, 'http://127.0.0.1').pathname);
   if (!file) {
     response.writeHead(404).end();
@@ -34,12 +39,17 @@ const server = createServer(async (request, response) => {
 
 let browser;
 try {
+  // Port zero lets the OS choose an available port, avoiding collisions with
+  // other local services or concurrent runs. Bind only to the loopback host.
   await new Promise((resolveListen, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolveListen);
   });
 
   browser = await chromium.launch({ headless: true });
+  // The rendering fixture supplies Chrome API and theme mocks before loading
+  // the actual content script. Its result marker signals asynchronous tests
+  // have completed, including mutation-observer and animation-frame work.
   const page = await browser.newPage({ colorScheme: 'dark' });
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -56,6 +66,8 @@ try {
   if (result !== 'PASS') throw new Error(`Browser regression failed:\n${result}`);
   if (pageErrors.length) throw new Error(`Browser page errors:\n${pageErrors.join('\n')}`);
 
+  // Exercise the real popup with a small in-memory Chrome API substitute.
+  // The active tab is an HTTP URL so per-host pause controls are available.
   const popup = await browser.newPage();
   await popup.addInitScript(() => {
     const stored = {
@@ -102,6 +114,8 @@ try {
   if (!(await popup.locator('#respectSiteTheme').isChecked())) {
     throw new Error('The popup did not load the site-theme preference.');
   }
+  // Verify both directions of the local hostname update, not just the visible
+  // checkbox state: checked adds the host and unchecked removes it.
   await popup.locator('#pauseOnSite').check();
   const pausedHosts = await popup.evaluate(() => window.__storedSettings.pausedHosts);
   if (!pausedHosts.includes('demo.example')) {
@@ -113,6 +127,8 @@ try {
     throw new Error('The popup did not remove the per-host pause.');
   }
 
+  // The interactive demo has its own add/remove fixture controls; verify that
+  // they create and remove the element used for manual dynamic-content checks.
   const demo = await browser.newPage();
   await demo.goto(`http://127.0.0.1:${address.port}/test.html`);
   await demo.locator('#add-dynamic-content').click();
@@ -124,6 +140,8 @@ try {
 
   console.log('Browser regression tests passed.');
 } finally {
+  // Release the browser and listening socket, including when a page
+  // assertion or navigation fails, so a failed run does not leave a server.
   if (browser) await browser.close();
   await new Promise((resolveClose, reject) => {
     server.close((error) => error ? reject(error) : resolveClose());

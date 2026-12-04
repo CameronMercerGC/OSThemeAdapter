@@ -1,4 +1,6 @@
 $ErrorActionPreference = 'Stop'
+# Resolve inputs relative to this script, not the caller's working directory.
+# The manifest version determines the release archive's filename.
 $root = $PSScriptRoot
 $manifest = Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json
 $version = $manifest.version
@@ -7,6 +9,9 @@ if ($version -notmatch '^\d+(\.\d+){0,3}$') {
   throw 'The manifest version is not a valid extension version.'
 }
 
+# Package only the extension's runtime files, required assets, and notices.
+# Keeping this list explicit prevents test fixtures or local build output from
+# being included merely because they exist in the repository.
 $files = @(
   'manifest.json',
   'content.js',
@@ -30,6 +35,8 @@ foreach ($file in $files) {
   }
 }
 
+# Recreate the versioned archive and preserve repository-relative entry names.
+# Dispose the archive before the underlying stream so its directory is written.
 $outputDirectory = Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $outputDirectory -Force | Out-Null
 $output = Join-Path $outputDirectory "os-theme-adapter-$version.zip"

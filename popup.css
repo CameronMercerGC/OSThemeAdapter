@@ -1,3 +1,5 @@
+/* Allow native controls to follow the browser's light or dark appearance;
+   the explicit palettes below keep the rest of the popup legible in both. */
 :root {
   color-scheme: light dark;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -19,6 +21,8 @@ h1 {
   font-size: 16px;
 }
 
+/* A row is also its checkbox label, so flex layout gives both the description
+   and the control a shared, accessible click target. */
 .setting {
   display: flex;
   align-items: center;
@@ -56,11 +60,14 @@ h1 {
   flex: none;
 }
 
+/* The script also disables the input; reduced opacity communicates that state
+   while leaving the saved checkbox value visible. */
 .setting.disabled {
   opacity: 0.45;
 }
 
-/* Match the popup to the browser's appearance preference. */
+/* Override the light palette when the browser reports a dark preference.
+   Layout and control sizes stay identical across the two appearances. */
 @media (prefers-color-scheme: dark) {
   body {
     background: #202124;

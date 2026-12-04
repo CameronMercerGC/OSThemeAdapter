@@ -10,6 +10,9 @@
     <main>
       <h1>OS Theme Adapter</h1>
 
+      <!-- Checkbox IDs match sync-storage keys consumed by popup.js. Labels
+           provide a larger click target and associate the description with
+           each control. -->
       <label class="setting">
         <span>
           <strong>Theme adaptation</strong>
@@ -26,7 +29,8 @@
         <input id="invertImages" type="checkbox">
       </label>
 
-      <!-- Preservation controls only apply while image inversion is active. -->
+      <!-- popup.js reads data-dependent to disable preservation controls when
+           either adaptation or image inversion is off, without erasing choices. -->
       <label class="setting" data-dependent="enabled invertImages">
         <span>
           <strong>Preserve icons</strong>
@@ -59,6 +63,8 @@
         <input id="respectSiteTheme" type="checkbox">
       </label>
 
+      <!-- The per-host pause is stored locally, not with synced preferences.
+           It remains disabled until the active tab's hostname is available. -->
       <label class="setting">
         <span>
           <strong>Pause on this site</strong>
@@ -66,6 +72,8 @@
         </span>
         <input id="pauseOnSite" type="checkbox" disabled>
       </label>
+      <!-- Announce hostname information and storage errors without interrupting
+           the user while they interact with the settings. -->
       <p id="siteStatus" role="status" aria-live="polite"></p>
     </main>
     <script src="popup.js"></script>

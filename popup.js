@@ -1,4 +1,5 @@
-// Keep defaults consistent with content.js and background.js.
+// The popup writes synced boolean preferences and a separate local list of
+// paused hostnames. Keep these defaults aligned with the other extension scripts.
 const DEFAULT_SETTINGS = {
   enabled: true,
   invertImages: true,
@@ -12,6 +13,9 @@ const siteStatus = document.getElementById('siteStatus');
 const pauseOnSite = document.getElementById('pauseOnSite');
 
 function updateDisabledState(settings) {
+  // Each dependent row lists the settings that must all be enabled. Disabling
+  // a control changes only the UI; its saved preference remains available when
+  // its dependencies are enabled again.
   document.querySelectorAll('[data-dependent]').forEach((row) => {
     const dependencies = row.dataset.dependent.split(' ');
     const available = dependencies.every((key) => settings[key]);
@@ -21,6 +25,8 @@ function updateDisabledState(settings) {
   });
 }
 
+// Bind each checkbox to its corresponding sync-storage key. A failed write is
+// reported in the status area and the checkbox is reverted to its prior state.
 chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS), (stored) => {
   if (chrome.runtime.lastError) {
     siteStatus.textContent = 'Could not load extension preferences.';
@@ -51,6 +57,8 @@ chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS), (stored) => {
 });
 
 function getHttpHostname(tab) {
+  // Per-site pauses are meaningful only on web pages. Browser-internal pages
+  // and malformed or missing URLs must not enable the hostname control.
   if (!tab || !tab.url) return null;
   try {
     const url = new URL(tab.url);
@@ -62,6 +70,8 @@ function getHttpHostname(tab) {
   }
 }
 
+// Resolve the active tab once when the popup opens; the pause applies to the
+// hostname in every tab, not just to the specific URL or tab shown here.
 chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
   if (chrome.runtime.lastError) {
     siteStatus.textContent = 'Could not determine the current site.';
@@ -89,6 +99,8 @@ chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     siteStatus.textContent = `Applies to ${hostname} in all tabs.`;
 
     pauseOnSite.addEventListener('change', () => {
+      // Re-read the list before editing it so another popup's recent changes
+      // to other hostnames are not overwritten by this popup's stale copy.
       chrome.storage.local.get({ pausedHosts: [] }, (latest) => {
         if (chrome.runtime.lastError) {
           siteStatus.textContent = 'Could not update this site’s setting.';

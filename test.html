@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OS Theme Adapter - Test Page</title>
     <style>
+        /* Intentionally start with a light page and a variety of surfaces so
+           the extension's dark-mode transformations are easy to inspect. */
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
             line-height: 1.6;
@@ -125,6 +127,8 @@
             color: #666;
         }
 
+        /* Styles for elements inserted after load exercise mutation handling
+           and restoration of page-owned image and background filters. */
         .dynamic-fixture {
             background-color: #ffffff;
             border: 1px solid #ddd;
@@ -146,6 +150,8 @@
 </head>
 <body>
     <div class="container">
+        <!-- This manual fixture collects common content types in one page:
+             typography, controls, tables, images, and late-added elements. -->
         <header>
             <h1>🌓 OS Theme Adapter - Test Page</h1>
             <p>This page tests the theme adaptation extension. Try switching your OS to dark mode!</p>
@@ -240,6 +246,8 @@
             </blockquote>
         </div>
         
+        <!-- The data-URL images keep the demo self-contained while presenting
+             different dimensions and names for image-preservation heuristics. -->
         <div class="card image-section">
             <h2>Images & Icons</h2>
             <p>The extension intelligently inverts images in dark mode while preserving logos and icons:</p>
@@ -290,6 +298,8 @@
         </div>
     </div>
     <script>
+        // Insert one fixture at a time. Its existing important filters make it
+        // possible to inspect both filter composition and later restoration.
         const dynamicContent = document.getElementById('dynamic-content');
         const addDynamicContent = document.getElementById('add-dynamic-content');
         const removeDynamicContent = document.getElementById('remove-dynamic-content');
@@ -318,6 +328,7 @@
             dynamicContent.appendChild(fixture);
         });
 
+        // Removing the subtree also exercises cleanup of tracked elements.
         removeDynamicContent.addEventListener('click', () => {
             dynamicContent.replaceChildren();
         });

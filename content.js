@@ -1,5 +1,9 @@
 /**
- * Content script that adapts webpage themes to OS theme
+ * Adapt a page to the operating system's preferred color scheme. The injected
+ * stylesheet supplies general colors; targeted inline overrides handle light
+ * backgrounds, gradients, and images that CSS rules alone cannot safely cover.
+ * Original declarations are tracked so disabling the adapter or changing
+ * modes can restore the page without discarding subsequent site edits.
  */
 
 // Keep these fallbacks aligned with background.js and popup.js.
@@ -19,6 +23,8 @@ let settingsReady = false;
 const adaptedBackgrounds = new Map();
 const adaptedGradients = new Map();
 const adaptedImageFilters = new Map();
+// Mutation batches are coalesced by subtree and processed on the next frame,
+// rather than rescanning the entire document for every individual DOM change.
 const pendingRoots = new Map();
 const pendingImageRoots = new Map();
 let refreshScheduled = false;
@@ -32,6 +38,8 @@ const OBSERVER_OPTIONS = {
 };
 
 function pauseObserver(callback) {
+  // Adapter-written styles would otherwise look like page mutations and cause
+  // repeated work. Preserve already queued records before disconnecting.
   const pending = observer.takeRecords();
   observer.disconnect();
   try {
@@ -79,6 +87,8 @@ function restoreImageFilter(element) {
   const original = adaptedImageFilters.get(element);
   if (!original) return;
 
+  // As with background restoration, leave a later page-authored change alone.
+  // Compare priority as well as value because both affect the CSS cascade.
   if (element.style.getPropertyValue('filter') === original.applied &&
       element.style.getPropertyPriority('filter') === original.appliedPriority) {
     if (original.value) {
@@ -100,6 +110,8 @@ function getLuminance(red, green, blue) {
 }
 
 function getOpaqueColorLuminance(color) {
+  // Site-theme detection needs a definite surface/text color. A translucent
+  // color depends on its backdrop, so it cannot establish a reliable contrast.
   const match = color.match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
   if (!match || (match[4] !== undefined && Number(match[4]) < 1)) return null;
   return getLuminance(match[1], match[2], match[3]);
@@ -113,6 +125,8 @@ function isSitePaused() {
 function hasSuitableSiteTheme(isDark) {
   if (!document.body) return false;
 
+  // Accept only an unambiguous single declared scheme. A declaration containing
+  // both light and dark describes support, not necessarily the rendered theme.
   const rootStyle = getComputedStyle(document.documentElement);
   const supportedSchemes = rootStyle.colorScheme.trim().split(/\s+/);
   const declaredScheme = supportedSchemes.length === 1 &&
@@ -127,6 +141,7 @@ function hasSuitableSiteTheme(isDark) {
   }
   if (surfaceLuminance === null) return false;
 
+  // Intermediate surfaces are not treated as clear evidence of either theme.
   const surfaceScheme = surfaceLuminance <= 0.2 ? 'dark' :
     surfaceLuminance >= 0.8 ? 'light' : null;
   if (!surfaceScheme) return false;
@@ -134,6 +149,8 @@ function hasSuitableSiteTheme(isDark) {
   const textLuminance = getOpaqueColorLuminance(getComputedStyle(document.body).color);
   if (textLuminance === null) return false;
 
+  // A matching color scheme is not sufficient if body text is unreadable.
+  // Require a contrast ratio of at least 4.5:1 before respecting the site.
   const lighter = Math.max(surfaceLuminance, textLuminance);
   const darker = Math.min(surfaceLuminance, textLuminance);
   const contrast = (lighter + 0.05) / (darker + 0.05);
@@ -146,6 +163,8 @@ function hasSuitableSiteTheme(isDark) {
 }
 
 function isSiteThemeRespected() {
+  // Do not mistake the adapter's own stylesheet for a suitable site theme.
+  // Full theme re-evaluation first removes that stylesheet in applyTheme().
   return settings.respectSiteTheme &&
     !document.getElementById('os-theme-adapter-styles') &&
     hasSuitableSiteTheme(getOSTheme() === 'dark');
@@ -174,6 +193,9 @@ function adaptBackground(element) {
 }
 
 function adaptGradient(element) {
+  // Start from the site's original declaration, then transform only light RGB
+  // stops. The rest of the computed gradient, including transparent fades and
+  // direction, is left intact.
   restoreGradient(element);
   const backgroundImage = getComputedStyle(element).backgroundImage;
   if (!backgroundImage.includes('gradient(')) return;
@@ -213,6 +235,9 @@ function adaptBackgrounds(root, includeDescendants = true) {
 function addPendingRoot(root, includeDescendants) {
   if (!root || root.nodeType !== 1) return;
 
+  // An ancestor already queued with descendants covers this root. Conversely,
+  // a newly queued ancestor can replace covered entries without losing the
+  // requirement to inspect descendants.
   for (const [pending, pendingDescendants] of pendingRoots) {
     if (pending === root || pending === document.documentElement ||
         (pendingDescendants && pending.contains(root))) {
@@ -234,6 +259,8 @@ function addPendingRoot(root, includeDescendants) {
 function addPendingImageRoot(root, resetProcessed) {
   if (!root || root.nodeType !== 1) return;
 
+  // Image rescans also carry a reset flag: an attribute change may invalidate
+  // an earlier preserve/invert decision even if an ancestor is already queued.
   for (const [pending, pendingReset] of pendingImageRoots) {
     if (pending === document.documentElement || pending.contains(root)) {
       pendingImageRoots.set(pending, pendingReset || resetProcessed);
@@ -263,6 +290,8 @@ function requestRefresh() {
     const imageRoots = Array.from(pendingImageRoots.entries());
     pendingRoots.clear();
     pendingImageRoots.clear();
+    // Re-check the current state when the frame runs, because settings or the
+    // OS theme may have changed since the mutation was scheduled.
     const shouldAdapt = settingsReady && settings.enabled && !isSitePaused() &&
       getOSTheme() === 'dark' && !isSiteThemeRespected();
     if (!shouldAdapt) {
@@ -353,6 +382,8 @@ function isLikelyIcon(img) {
 }
 
 function hasIconOrLogoPattern(img) {
+  // Use several page-supplied hints, since many sites identify their branding
+  // in class names, IDs, alternative text, or the image URL rather than size.
   const name = [
     img.className && typeof img.className === 'string' ? img.className : '',
     img.id || '',
@@ -386,12 +417,16 @@ function setImageInversion(element, marker) {
 }
 
 function resetImageProcessing(element) {
+  // Clear both kinds of marker so a changed element can be classified again.
+  // Restore its previous filter first to avoid stacking multiple inversions.
   restoreImageFilter(element);
   delete element.dataset.themeProcessed;
   delete element.dataset.bgThemeProcessed;
 }
 
 function getElementsWithin(root, selector) {
+  // querySelectorAll excludes the root itself; include it when a mutation
+  // directly targets an image or an element with an inline background image.
   const elements = [];
   if (root.matches && root.matches(selector)) elements.push(root);
   elements.push(...root.querySelectorAll(selector));
@@ -449,6 +484,8 @@ function invertImages(root = document.documentElement) {
 
 // Remove image inversions
 function removeImageInversions() {
+  // Markers cover both inverted and intentionally skipped elements. Clear
+  // them all so a later theme or settings change starts with fresh decisions.
   document.querySelectorAll('[data-theme-processed="true"]').forEach(img => {
     restoreImageFilter(img);
     delete img.dataset.themeProcessed;
@@ -620,6 +657,8 @@ function applyThemeCSS(isDark) {
     `;
   }
 
+  // Supplement color changes with underlines, focus outlines, and borders so
+  // interactive elements do not rely on color alone to communicate their state.
   if (settings.colorblindMode) {
     style.textContent += isDark ? `
       a, a:hover {
@@ -692,6 +731,8 @@ function applyTheme() {
 }
 
 function refreshThemeSettings() {
+  // Synced booleans and local per-host pauses live in different storage areas.
+  // Wait for both reads before applying any theme to the document.
   chrome.storage.sync.get(Object.keys(DEFAULT_SETTINGS), (stored) => {
     if (chrome.runtime.lastError) {
       console.error('OS Theme Adapter could not read synced settings:', chrome.runtime.lastError);
@@ -720,6 +761,8 @@ function refreshThemeSettings() {
 function handleMutations(mutations) {
   if (!settingsReady || !settings.enabled || isSitePaused()) return;
 
+  // Collect affected subtrees first. Changes to stylesheets or the root theme
+  // may require a full re-evaluation; ordinary changes can remain incremental.
   let stylesChanged = false;
   let rootThemeChanged = false;
   const backgroundRoots = new Map();
@@ -782,7 +825,8 @@ function handleMutations(mutations) {
 const observer = new MutationObserver(handleMutations);
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  // Sync-storage updates also arrive here when the popup changes a preference.
+  // Local host pauses and synced preferences can change while a tab is open.
+  // Reapply immediately so every affected tab reflects the latest setting.
   if (areaName === 'local') {
     if (changes.pausedHosts) {
       pausedHosts = Array.isArray(changes.pausedHosts.newValue)
