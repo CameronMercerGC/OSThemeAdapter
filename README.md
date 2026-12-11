@@ -297,31 +297,6 @@ the page must be served over HTTP; opening it as a `file://` or
 If port 8000 is in use, choose another port and adjust the URL. Any static
 file server works, such as `npx serve`.
 
-## Project layout
-
-```text
-manifest.json          Extension metadata, permissions, scripts, and icons
-content.js             Theme, image, and dynamic-content handling
-background.js          Initializes missing preference defaults
-popup.html             Toolbar settings UI
-popup.css              Popup styles
-popup.js               Popup preference handling
-package.ps1            Windows release ZIP packaging
-package.json           Playwright browser-test command and dev dependency
-package-lock.json      Locked test-tool dependencies
-icons/                 PNG extension icons and editable SVG artwork
-test.html              Manual test/demo page
-tests/
-  theme-mocks.js       Browser API mocks for the regression page
-  theme-rendering.html Regression test page
-  theme-rendering.js   Rendering and dynamic-content assertions
-  run-browser-tests.mjs Playwright runner used by npm test and CI
-.github/workflows/
-  test.yml             Chromium regression workflow
-LICENSE                Full GPL-3.0-only license text
-NOTICE                 License and icon source notices
-```
-
 ## License
 
 Licensed under the [GNU General Public License, version 3 only](LICENSE)
