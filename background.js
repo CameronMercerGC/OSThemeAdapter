@@ -4,15 +4,7 @@
  * so an update does not reset a user's choices.
  */
 
-// Keep defaults consistent with content.js and popup.js.
-const DEFAULT_SETTINGS = {
-  enabled: true,
-  invertImages: true,
-  preserveIcons: true,
-  preserveLogos: true,
-  colorblindMode: false,
-  respectSiteTheme: true
-};
+importScripts('settings.js');
 
 // Read the existing settings before writing: storage.set merges keys, but
 // blindly writing every default here would still replace saved preferences.

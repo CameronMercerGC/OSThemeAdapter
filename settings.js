@@ -1,0 +1,10 @@
+// Single source of truth for extension settings. Loaded before content.js,
+// popup.js, and (via importScripts) background.js. Edit defaults here only.
+const DEFAULT_SETTINGS = {
+  enabled: true,
+  invertImages: true,
+  preserveIcons: true,
+  preserveLogos: true,
+  colorblindMode: false,
+  respectSiteTheme: true
+};

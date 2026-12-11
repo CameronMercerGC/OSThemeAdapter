@@ -1,13 +1,5 @@
 // The popup writes synced boolean preferences and a separate local list of
-// paused hostnames. Keep these defaults aligned with the other extension scripts.
-const DEFAULT_SETTINGS = {
-  enabled: true,
-  invertImages: true,
-  preserveIcons: true,
-  preserveLogos: true,
-  colorblindMode: false,
-  respectSiteTheme: true
-};
+// paused hostnames. DEFAULT_SETTINGS comes from settings.js.
 
 const siteStatus = document.getElementById('siteStatus');
 const pauseOnSite = document.getElementById('pauseOnSite');

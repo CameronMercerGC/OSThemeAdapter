@@ -12,6 +12,7 @@ const files = new Map([
   ['/tests/theme-rendering.html', ['tests/theme-rendering.html', 'text/html']],
   ['/tests/theme-mocks.js', ['tests/theme-mocks.js', 'text/javascript']],
   ['/tests/theme-rendering.js', ['tests/theme-rendering.js', 'text/javascript']],
+  ['/settings.js', ['settings.js', 'text/javascript']],
   ['/content.js', ['content.js', 'text/javascript']],
   ['/popup.html', ['popup.html', 'text/html']],
   ['/popup.css', ['popup.css', 'text/css']],

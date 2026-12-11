@@ -16,6 +16,7 @@
   <!-- Install browser API mocks first; deferred scripts then run in order,
        loading the real content script before the regression assertions. -->
   <script src="theme-mocks.js"></script>
+  <script src="../settings.js" defer></script>
   <script src="../content.js" defer></script>
   <script src="theme-rendering.js" defer></script>
 </head>

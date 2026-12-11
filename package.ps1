@@ -14,6 +14,7 @@ if ($version -notmatch '^\d+(\.\d+){0,3}$') {
 # being included merely because they exist in the repository.
 $files = @(
   'manifest.json',
+  'settings.js',
   'content.js',
   'background.js',
   'popup.html',

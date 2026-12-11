@@ -6,16 +6,7 @@
  * modes can restore the page without discarding subsequent site edits.
  */
 
-// Keep these fallbacks aligned with background.js and popup.js.
-const DEFAULT_SETTINGS = {
-  enabled: true,
-  invertImages: true,
-  preserveIcons: true,
-  preserveLogos: true,
-  colorblindMode: true,
-  respectSiteTheme: true
-};
-
+// DEFAULT_SETTINGS comes from settings.js, which is loaded first.
 let settings = { ...DEFAULT_SETTINGS };
 let pausedHosts = [];
 let settingsReady = false;
