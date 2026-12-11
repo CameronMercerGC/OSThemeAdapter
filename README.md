@@ -1,34 +1,115 @@
 # OS Theme Adapter
 
-OS Theme Adapter is a Manifest V3 browser extension that restyles webpages to
-follow your operating system's light or dark color preference. The extension
-uses plain JavaScript, HTML, CSS, and browser APIs, with no runtime dependencies
-or build step. Playwright is a development dependency used for automated
-browser tests.
+OS Theme Adapter makes websites follow your computer's light or dark theme.
+Switch your system to dark mode and pages turn dark; switch back and they turn
+light again, with no setup.
 
 [Install from Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/nfcoingdjemecmmiofjiiikmbgbnmkho)
 
+- [For users](#for-users): features, settings, troubleshooting, and support
+- [For developers](#for-developers): building, testing, and contributing
+
+# For users
+
 ## Features
 
-- Detects the system preference with `prefers-color-scheme` and applies an
-  appropriate theme as pages load.
-- Restyles common page content, controls, links, code, tables, backgrounds,
-  and light-colored gradient stops. Dynamically added content and style changes
-  are observed and adapted in dark mode.
-- Optionally inverts images and CSS background images in dark mode, with
-  separate options to preserve likely icons and logos. Existing inline filters
-  and their priorities are preserved and restored when adaptation is removed.
-- Offers optional colorblind-friendly cues: distinguishable, underlined links,
-  a different style for visited links, outlined buttons, and visible keyboard
-  focus rings.
-- Can leave pages with a clear, readable existing theme unchanged.
-- Provides global settings and a per-host pause control in the toolbar popup.
-  Global settings sync through the browser; paused hostnames are stored locally.
+- Follows your system's light or dark theme and applies it as pages load.
+- Darkens backgrounds and adjusts text, links, forms, tables, and code, including
+  content that a page adds after it loads.
+- Can invert images in dark mode, with options to keep icons and logos as they
+  are.
+- Offers optional colorblind-friendly cues: underlined links, a different style
+  for visited links, outlined buttons, and visible keyboard focus rings.
+- Can leave pages that already have a readable theme unchanged.
+- Lets you turn adaptation off, or pause it for a single website, from the
+  toolbar.
 
-The extension makes broad theme overrides; complex sites may need their own
-styling. Browser-internal pages and other restricted pages cannot be modified.
-Background images, shadow-root content, and site-specific color semantics may
-not adapt perfectly.
+The extension makes broad theme changes, so complex sites may not look perfect.
+Browser-internal pages (such as the new tab page or settings pages) and other
+restricted pages cannot be changed.
+
+## Settings
+
+Click the extension's toolbar icon to change these preferences:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Theme adaptation | On | Applies the light or dark theme to pages. |
+| Invert images | Off | Inverts photos and other images in dark mode. |
+| Preserve icons | On | Leaves small icons alone when images are inverted. |
+| Preserve logos | Off | Leaves logos and brand images alone when images are inverted. |
+| Colorblind-friendly cues | Off | Adds clearer links, buttons, and keyboard focus outlines in both themes. |
+| Respect site theme | On | Leaves a page alone when it already has a clear, readable light or dark theme. |
+| Pause on this site | Off | Stops the extension on the current website in all tabs. |
+
+Preferences sync through your browser account if you use browser sync. Paused
+sites are stored only on your device. "This site" means the exact address: for
+example, `shop.example.com` and `www.example.com` are paused separately.
+
+Preserve icons and Preserve logos only matter when **Invert images** is on.
+
+## Troubleshooting
+
+**A page doesn't change when I switch themes.**
+1. Check that **Theme adaptation** is on and **Pause on this site** is off.
+2. Refresh the page. Some browsers need a refresh after the system theme
+   changes.
+3. Confirm the page isn't a browser-internal page, which can't be changed.
+4. Turn **Respect site theme** off. The extension leaves pages alone when they
+   already look like a readable light or dark theme; turning this off forces it
+   to adapt them anyway.
+
+**A page looks wrong or hard to read.**
+- Pause the extension on that site with **Pause on this site**.
+- Try turning **Respect site theme** on or off.
+- Some background images and a few custom page elements may not adapt
+  perfectly.
+
+**Images look strange or too dark or too light.**
+- Turn **Invert images** off.
+- If you want inversion, keep **Preserve icons** and **Preserve logos** on so
+  small icons and logos are left alone.
+
+**Links are hard to tell apart.**
+- Turn on **Colorblind-friendly cues**.
+
+### Is it the extension or the website?
+
+Switch the extension off for a moment to compare:
+1. Turn **Theme adaptation** off, or pause the site, and refresh. If the problem
+   remains, it comes from the website itself.
+2. Turn it back on and change one setting at a time (**Invert images**,
+   **Respect site theme**) to find which one causes the problem.
+
+## Report a problem or give feedback
+
+If troubleshooting doesn't help, please tell us:
+
+- Open an issue on [GitHub](https://github.com/CameronMercerGC/OSThemeAdapter/issues).
+- Or use the support contact on the
+  [Microsoft Edge Add-ons page](https://microsoftedge.microsoft.com/addons/detail/nfcoingdjemecmmiofjiiikmbgbnmkho).
+
+Please include your browser and version, your operating system, the website
+address (if it isn't private), what you expected, and what happened. A
+screenshot helps. Do not include passwords or other sensitive information.
+
+## Privacy
+
+The extension changes how pages look on your device. It does not send page
+content, browsing history, or website addresses to the developer or any server,
+and it has no analytics, advertising, or tracking.
+
+It asks for access to all HTTP and HTTPS websites so it can restyle them. The
+**Pause on this site** control stops adaptation for a site but does not remove
+that browser permission. Your preferences use your browser's sync storage and
+may be synced by your browser provider under its privacy policy; paused sites
+stay on your device.
+
+# For developers
+
+OS Theme Adapter is a Manifest V3 browser extension written in plain JavaScript,
+HTML, and CSS, with no runtime dependencies or build step. Playwright is a
+development dependency used for automated browser tests.
 
 ## Install for development
 
@@ -64,25 +145,13 @@ The script validates the required package files and creates a versioned ZIP in
 and `NOTICE`. Review the generated archive and the relevant store requirements
 before publishing.
 
-## Settings
-
-Open the toolbar popup to change these preferences:
-
-| Setting | Default | Effect |
-| --- | --- | --- |
-| Theme adaptation | On | Apply the light or dark page theme. |
-| Invert images | Off | Invert eligible `<img>` and inline-style background images in dark mode. |
-| Preserve icons | On | Skip detected icons and likely small, near-square images. |
-| Preserve logos | Off | Skip images or background images identified as logos, brands, or wordmarks. |
-| Colorblind-friendly cues | Off | Add link, visited-link, button, and keyboard-focus cues in both themes. |
-| Respect site theme | On | Leave a page alone when its declared color scheme, surface, and text contrast indicate a readable existing theme. |
-| Pause on this site | Off | Stop adaptation on the current hostname in all tabs. |
+## Settings storage and behavior
 
 Global settings are stored with `chrome.storage.sync`; the browser provider may
 sync them through your account. The paused-host list uses `chrome.storage.local`
-and is not synced. Host matching is exact: `shop.example.com` and
-`www.example.com` are separate, and an embedded frame on another hostname has
-its own pause control. First-time installs use the defaults shown above.
+and is not synced. Host matching is exact, and an embedded frame on another
+hostname has its own pause control. First-time installs use the defaults in
+[`settings.js`](settings.js), the single place to change default settings.
 
 The site-theme check is heuristic, not a full understanding of site design. It
 looks for an explicit `color-scheme: light` or `dark`, or a page surface that
@@ -196,34 +265,37 @@ checks succeed. Open [`test.html`](test.html) with the extension enabled and
 use **Add dynamic content** / **Remove dynamic content** to inspect live
 updates and filter restoration.
 
-### Manual check
+### Manual check with the test page
 
-Load the extension as above, open [`test.html`](test.html) over HTTP/HTTPS, and
-switch the operating system between light and dark mode. Check page text,
-links, controls, images, popup settings, **Respect site theme**, and
-**Pause on this site**. Also insert and remove the dynamic fixture. Some
-browsers may require refreshing a page after changing the system theme.
+[`test.html`](test.html) is a fixture page with typography, links, code, forms,
+tables, blockquotes, images, icons, a logo, and buttons that add and remove
+dynamic content. The extension only adapts `http://` and `https://` pages, so
+the page must be served over HTTP; opening it as a `file://` or
+`chrome-extension://` URL will not be themed.
 
-For a local HTTP server, run `python -m http.server 8000` from the repository
-folder and visit `http://localhost:8000/test.html`.
+1. Load the extension unpacked as described in
+   [Install for development](#install-for-development).
+2. From the repository folder, start a local server (Python 3 required):
 
-If a theme does not apply, confirm the extension is enabled, the hostname is
-not paused, and the page is not already being respected as themed. Check that
-the page is not browser-restricted. Some site-specific styles, background
-images, or content in shadow roots may not be overridden.
-If an image is incorrectly inverted, use its `data-no-theme-invert` attribute
-when you control the page, or disable image inversion in the popup.
+   ```powershell
+   python -m http.server 8000
+   ```
 
-## Privacy
+3. Visit `http://localhost:8000/test.html` and keep the server running.
+4. Switch the operating system between light and dark mode and confirm the
+   page text, links, controls, tables, images, and icons update. Refresh the
+   page if your browser does not pick up the change.
+5. Use the toolbar popup to try each setting: **Theme adaptation**,
+   **Invert images**, **Preserve icons**, **Preserve logos**,
+   **Colorblind-friendly cues**, **Respect site theme**, and
+   **Pause on this site**. Changes apply to the open page.
+6. Select **Add dynamic content** and **Remove dynamic content** on the page
+   to check that new elements are themed and that original styles are
+   restored when content is removed or adaptation is turned off.
+7. Stop the server with `Ctrl+C` when finished.
 
-The extension processes webpage content and styles locally to change their
-appearance. It does not send page content, browsing history, or website
-addresses to the developer or an extension-operated server. It does not use
-analytics, advertising, or tracking. The extension requests access to all
-HTTP/HTTPS websites, and the per-host pause is an adaptation control rather
-than a permission revocation. Global preferences use browser sync storage and
-may be synchronized by the browser provider under that provider's privacy
-policy; paused hostnames remain in local storage.
+If port 8000 is in use, choose another port and adjust the URL. Any static
+file server works, such as `npx serve`.
 
 ## Project layout
 
@@ -257,8 +329,9 @@ Licensed under the [GNU General Public License, version 3 only](LICENSE)
 source information. The extension is provided without warranty as described
 in the license.
 
-## Issues and contributions
+## Contributing and issues
 
 For a reproducible issue, include the browser and version, operating system,
 steps to reproduce, expected and actual behavior, and (if useful) a screenshot.
-Please avoid including sensitive information from webpages.
+Please avoid including sensitive information from webpages.  
+See [Report a problem or give feedback](#report-a-problem-or-give-feedback) for guidance on problem reporting.
