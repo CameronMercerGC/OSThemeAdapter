@@ -14,6 +14,7 @@ let settingsReady = false;
 const adaptedBackgrounds = new Map();
 const adaptedGradients = new Map();
 const adaptedTextColors = new Map();
+const adaptedCovers = new Map();
 const adaptedImageFilters = new Map();
 // Mutation batches are coalesced by subtree and processed on the next frame,
 // rather than rescanning the entire document for every individual DOM change.
@@ -287,6 +288,45 @@ function adaptTextColor(element) {
   adaptedTextColors.set(element, original);
 }
 
+function restoreCoverImage(element) {
+  const original = adaptedCovers.get(element);
+  if (!original) return;
+  for (const [property, saved] of Object.entries(original)) {
+    if (saved.value) {
+      element.style.setProperty(property, saved.value, saved.priority);
+    } else {
+      element.style.removeProperty(property);
+    }
+  }
+  adaptedCovers.delete(element);
+}
+
+function adaptCoverImage(element) {
+  // Large photographic backdrops (for example sign-in pages) stay bright after
+  // color adaptation. Multiplying them with a dark base darkens them without
+  // touching the elements layered on top.
+  restoreCoverImage(element);
+  if (adaptedImageFilters.has(element) || element.namespaceURI !== 'http://www.w3.org/1999/xhtml' ||
+      /^(IMG|VIDEO|CANVAS|IFRAME|STYLE|SCRIPT)$/.test(element.tagName)) return;
+  const style = getComputedStyle(element);
+  if (!/url\(/.test(style.backgroundImage) || style.backgroundImage.includes('gradient(')) return;
+  if (getOpaqueColorLuminance(style.backgroundColor) !== null) return;
+  const rect = element.getBoundingClientRect();
+  if (rect.width < window.innerWidth * 0.8 || rect.height < window.innerHeight * 0.6) return;
+
+  const properties = ['background-color', 'background-blend-mode'];
+  const original = {};
+  for (const property of properties) {
+    original[property] = {
+      value: element.style.getPropertyValue(property),
+      priority: element.style.getPropertyPriority(property)
+    };
+  }
+  element.style.setProperty('background-color', 'rgb(48, 48, 48)', 'important');
+  element.style.setProperty('background-blend-mode', 'multiply', 'important');
+  adaptedCovers.set(element, original);
+}
+
 function adaptElement(element) {
   // Removing an earlier override would otherwise start a CSS transition from
   // the dark value, so the measured color looks dark and the element is left
@@ -305,6 +345,7 @@ function adaptElement(element) {
     adaptBackground(element);
     adaptGradient(element);
     adaptTextColor(element);
+    adaptCoverImage(element);
   } finally {
     if (transition) {
       if (transition.value) {
@@ -817,6 +858,7 @@ function applyTheme() {
     for (const element of adaptedBackgrounds.keys()) restoreBackground(element);
     for (const element of adaptedGradients.keys()) restoreGradient(element);
     for (const element of adaptedTextColors.keys()) restoreTextColor(element);
+    for (const element of adaptedCovers.keys()) restoreCoverImage(element);
     removeImageInversions();
     const existingStyle = document.getElementById('os-theme-adapter-styles');
     if (existingStyle) existingStyle.remove();

@@ -226,6 +226,26 @@ async function runTests() {
     'A dark theme painted on an inner container was not respected');
    darkShell.remove();
    document.body.style.color = '';
+
+   // A bright full-page photo backdrop must be darkened, then restored.
+   window.testTheme.changeSettings({ respectSiteTheme: { newValue: false }, invertImages: { newValue: false } }, 'sync');
+   const cover = document.createElement('div');
+   cover.id = 'cover-backdrop';
+   cover.style.cssText = 'position:fixed;inset:0;z-index:-1;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%272%27 height=%272%27%3E%3Crect width=%272%27 height=%272%27 fill=%27white%27/%3E%3C/svg%3E")';
+   document.body.appendChild(cover);
+   window.testTheme.changeTheme();
+   await frame();
+   await frame();
+   assert(cover.style.getPropertyValue('background-blend-mode') === 'multiply',
+     'A full-page photo backdrop was not darkened');
+   window.testTheme.changeSettings({ enabled: { newValue: false } }, 'sync');
+   assert(cover.style.getPropertyValue('background-blend-mode') === '' &&
+     cover.style.getPropertyValue('background-color') === '',
+     'Disabling the theme did not restore the photo backdrop');
+   window.testTheme.changeSettings({ enabled: { newValue: true } }, 'sync');
+   cover.remove();
+   window.testTheme.changeSettings({ respectSiteTheme: { newValue: true }, invertImages: { newValue: true } }, 'sync');
+
   // A local pause restores the page and unpausing resumes adaptation for the
   // same hostname. The fixture normally runs over HTTP with a hostname.
   window.testTheme.dark = true;
