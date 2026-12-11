@@ -34,6 +34,7 @@ async function runTests() {
   // adapted and transparent or already-dark surfaces that must remain intact.
   await frame();
   assertReadable('surface', 'text');
+  assertReadable('custom-dark-text', 'custom-dark-text');
   assertReadable('inline', 'inline');
   assertReadable('mid', 'mid-text');
   assert(color('transparent', 'backgroundColor') === 'rgba(0, 0, 0, 0)', 'Transparent background changed');
@@ -177,6 +178,9 @@ async function runTests() {
   // the colorblind-friendly link cues appropriate to the new palette.
   window.testTheme.changeSettings({ enabled: { newValue: true } }, 'sync');
   assertReadable('surface', 'text');
+  // The fixture's transparent white page is a readable light theme, which
+  // would otherwise be respected; force adaptation to test light-mode overrides.
+  window.testTheme.changeSettings({ respectSiteTheme: { newValue: false } }, 'sync');
   window.testTheme.dark = false;
   window.testTheme.changeTheme();
   assert(color('surface', 'backgroundColor') === 'rgb(255, 255, 255)', 'Light mode did not restore background');
@@ -187,6 +191,12 @@ async function runTests() {
   assert(color('gradient', 'backgroundImage').includes('rgb(255, 255, 255)'),
     'Light mode did not restore gradient');
   assert(changed.style.getPropertyValue('background-color') === 'white', 'Light mode did not restore inline background');
+
+  // A transparent body on the default canvas is a light theme and must be
+  // respected in light mode, as on sites that only style inner containers.
+  window.testTheme.changeSettings({ respectSiteTheme: { newValue: true } }, 'sync');
+  assert(!document.getElementById('os-theme-adapter-styles'),
+    'A transparent-background light page was overridden in light mode');
 
   // A readable site theme matching the OS should be left untouched unless the
   // user explicitly turns off the respect-site-theme preference.
@@ -203,6 +213,19 @@ async function runTests() {
   assert(!document.getElementById('os-theme-adapter-styles'),
     'Enabling site-theme respect did not restore a readable light page');
 
+   // Sites like Bing paint dark themes on inner containers while body and html
+   // stay transparent; the rendered surface must still be detected.
+   document.body.style.backgroundColor = '';
+   document.body.style.color = '#f0f0f0';
+   const darkShell = document.createElement('div');
+   darkShell.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#121212';
+   document.body.appendChild(darkShell);
+   window.testTheme.dark = true;
+   window.testTheme.changeTheme();
+   assert(!document.getElementById('os-theme-adapter-styles'),
+    'A dark theme painted on an inner container was not respected');
+   darkShell.remove();
+   document.body.style.color = '';
   // A local pause restores the page and unpausing resumes adaptation for the
   // same hostname. The fixture normally runs over HTTP with a hostname.
   window.testTheme.dark = true;

@@ -50,6 +50,14 @@ Preserve icons and Preserve logos only matter when **Invert images** is on.
 
 ## Troubleshooting
 
+**The extension doesn't work in InPrivate (or Incognito) windows.**
+Browsers turn extensions off in private windows until you allow them. In Edge,
+open `edge://extensions`, select **Details** for OS Theme Adapter, and turn on
+**Allow in InPrivate**. In Chrome, open `chrome://extensions`, select
+**Details**, and turn on **Allow in Incognito**. Open a new private window
+afterward. Your settings are shared with normal windows, and the extension
+stores nothing about the pages you visit in private windows.
+
 **A page doesn't change when I switch themes.**
 1. Check that **Theme adaptation** is on and **Pause on this site** is off.
 2. Refresh the page. Some browsers need a refresh after the system theme

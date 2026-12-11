@@ -13,6 +13,7 @@ let settingsReady = false;
 // Save the site's inline declarations so theme changes can restore them exactly.
 const adaptedBackgrounds = new Map();
 const adaptedGradients = new Map();
+const adaptedTextColors = new Map();
 const adaptedImageFilters = new Map();
 // Mutation batches are coalesced by subtree and processed on the next frame,
 // rather than rescanning the entire document for every individual DOM change.
@@ -74,6 +75,21 @@ function restoreGradient(element) {
   adaptedGradients.delete(element);
 }
 
+function restoreTextColor(element) {
+  const original = adaptedTextColors.get(element);
+  if (!original) return;
+
+  if (element.style.getPropertyValue('color') === original.applied &&
+      element.style.getPropertyPriority('color') === 'important') {
+    if (original.value) {
+      element.style.setProperty('color', original.value, original.priority);
+    } else {
+      element.style.removeProperty('color');
+    }
+  }
+  adaptedTextColors.delete(element);
+}
+
 function restoreImageFilter(element) {
   const original = adaptedImageFilters.get(element);
   if (!original) return;
@@ -113,6 +129,33 @@ function isSitePaused() {
   return hostname !== '' && pausedHosts.includes(hostname);
 }
 
+function sampleRenderedSurface() {
+  // Sites such as Bing paint their dark theme on inner containers while body
+  // and html stay transparent. Sample what is actually rendered across the
+  // viewport and use the median of the first opaque ancestor backgrounds.
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  if (!width || !height || typeof document.elementFromPoint !== 'function') return null;
+
+  const samples = [];
+  for (const x of [0.05, 0.5, 0.95]) {
+    for (const y of [0.1, 0.5, 0.9]) {
+      let element = document.elementFromPoint(Math.floor(width * x), Math.floor(height * y));
+      while (element) {
+        const luminance = getOpaqueColorLuminance(getComputedStyle(element).backgroundColor);
+        if (luminance !== null) {
+          samples.push(luminance);
+          break;
+        }
+        element = element.parentElement;
+      }
+    }
+  }
+  if (samples.length < 3) return null;
+  samples.sort((a, b) => a - b);
+  return samples[Math.floor(samples.length / 2)];
+}
+
 function hasSuitableSiteTheme(isDark) {
   if (!document.body) return false;
 
@@ -130,16 +173,21 @@ function hasSuitableSiteTheme(isDark) {
     surfaceLuminance = getOpaqueColorLuminance(getComputedStyle(element).backgroundColor);
     if (surfaceLuminance !== null) break;
   }
-  if (surfaceLuminance === null) return false;
+  // Transparent body and root backgrounds show the browser canvas, which is
+  // white unless the page declares a dark color scheme. Many sites rely on this.
+  if (surfaceLuminance === null) surfaceLuminance = sampleRenderedSurface();
+  if (surfaceLuminance === null) surfaceLuminance = declaredScheme === 'dark' ? 0.01 : 1;
 
   // Intermediate surfaces are not treated as clear evidence of either theme.
   const surfaceScheme = surfaceLuminance <= 0.2 ? 'dark' :
-    surfaceLuminance >= 0.8 ? 'light' : null;
+    surfaceLuminance >= 0.5 ? 'light' : null;
   if (!surfaceScheme) return false;
 
-  const textLuminance = getOpaqueColorLuminance(getComputedStyle(document.body).color);
-  if (textLuminance === null) return false;
-
+  // Translucent text still indicates the page's intended text color.
+  const textMatch = getComputedStyle(document.body).color
+    .match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)/i);
+  if (!textMatch) return false;
+  const textLuminance = getLuminance(textMatch[1], textMatch[2], textMatch[3]);
   // A matching color scheme is not sufficient if body text is unreadable.
   // Require a contrast ratio of at least 4.5:1 before respecting the site.
   const lighter = Math.max(surfaceLuminance, textLuminance);
@@ -213,15 +261,66 @@ function adaptGradient(element) {
   adaptedGradients.set(element, original);
 }
 
+function adaptTextColor(element) {
+  if (element.namespaceURI !== 'http://www.w3.org/1999/xhtml' ||
+      /^(IMG|VIDEO|CANVAS|IFRAME|STYLE|SCRIPT|SVG)$/.test(element.tagName)) return;
+
+  restoreTextColor(element);
+  // Tag-based CSS covers common elements; custom elements, ARIA widgets, and
+  // classed spans can keep dark text that becomes unreadable on dark surfaces.
+  const hasOwnText = Array.from(element.childNodes).some(
+    (node) => node.nodeType === 3 && node.nodeValue.trim());
+  if (!hasOwnText) return;
+
+  const color = getComputedStyle(element).color;
+  const match = color.match(/^rgba?\(\s*([\d.]+)[, ]+([\d.]+)[, ]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
+  if (!match) return;
+  const alpha = match[4] === undefined ? 1 : Number(match[4]);
+  if (alpha === 0 || getLuminance(match[1], match[2], match[3]) > 0.2) return;
+
+  const original = {
+    value: element.style.getPropertyValue('color'),
+    priority: element.style.getPropertyPriority('color')
+  };
+  element.style.setProperty('color', `rgba(224, 224, 224, ${alpha})`, 'important');
+  original.applied = element.style.getPropertyValue('color');
+  adaptedTextColors.set(element, original);
+}
+
+function adaptElement(element) {
+  // Removing an earlier override would otherwise start a CSS transition from
+  // the dark value, so the measured color looks dark and the element is left
+  // to fade to a light background. Suspend transitions while re-measuring.
+  const previouslyAdapted = adaptedBackgrounds.has(element) ||
+    adaptedGradients.has(element) || adaptedTextColors.has(element);
+  let transition = null;
+  if (previouslyAdapted && element.style) {
+    transition = {
+      value: element.style.getPropertyValue('transition'),
+      priority: element.style.getPropertyPriority('transition')
+    };
+    element.style.setProperty('transition', 'none', 'important');
+  }
+  try {
+    adaptBackground(element);
+    adaptGradient(element);
+    adaptTextColor(element);
+  } finally {
+    if (transition) {
+      if (transition.value) {
+        element.style.setProperty('transition', transition.value, transition.priority);
+      } else {
+        element.style.removeProperty('transition');
+      }
+    }
+  }
+}
+
 function adaptBackgrounds(root, includeDescendants = true) {
   if (root.nodeType !== 1) return;
-  adaptBackground(root);
-  adaptGradient(root);
+  adaptElement(root);
   if (includeDescendants) {
-    root.querySelectorAll('*').forEach((element) => {
-      adaptBackground(element);
-      adaptGradient(element);
-    });
+    root.querySelectorAll('*').forEach(adaptElement);
   }
 }
 
@@ -294,6 +393,9 @@ function requestRefresh() {
       for (const element of adaptedGradients.keys()) {
         if (!element.isConnected) restoreGradient(element);
       }
+      for (const element of adaptedTextColors.keys()) {
+        if (!element.isConnected) restoreTextColor(element);
+      }
       for (const element of adaptedImageFilters.keys()) {
         if (!element.isConnected) restoreImageFilter(element);
       }
@@ -314,6 +416,9 @@ function requestRefresh() {
       }
       for (const element of adaptedGradients.keys()) {
         if (!element.isConnected) restoreGradient(element);
+      }
+      for (const element of adaptedTextColors.keys()) {
+        if (!element.isConnected) restoreTextColor(element);
       }
       for (const element of adaptedImageFilters.keys()) {
         if (!element.isConnected) restoreImageFilter(element);
@@ -711,6 +816,7 @@ function applyTheme() {
     // Restore prior overrides before applying the new mode to avoid compounding changes.
     for (const element of adaptedBackgrounds.keys()) restoreBackground(element);
     for (const element of adaptedGradients.keys()) restoreGradient(element);
+    for (const element of adaptedTextColors.keys()) restoreTextColor(element);
     removeImageInversions();
     const existingStyle = document.getElementById('os-theme-adapter-styles');
     if (existingStyle) existingStyle.remove();
@@ -869,5 +975,21 @@ document.addEventListener('load', (event) => {
     }
   }
 }, true);
+
+// Late stylesheets and scripts can establish the site's theme after the first
+// evaluation, so re-check once the page has finished loading.
+window.addEventListener('load', () => {
+  if (settings.respectSiteTheme) scheduleThemeRefresh();
+});
+
+// Hover, focus, and transitions can change colors without any DOM mutation,
+// so rescan the affected subtree once the new style has settled.
+['mouseover', 'mouseout', 'focusin', 'focusout', 'transitionend'].forEach((type) => {
+  document.addEventListener(type, (event) => {
+    const target = event.target;
+    if (!settingsReady || !settings.enabled || !target || target.nodeType !== 1) return;
+    scheduleBackgroundRefresh(target, true);
+  }, true);
+});
 
 observeThemeChanges();

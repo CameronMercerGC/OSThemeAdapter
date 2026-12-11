@@ -5,9 +5,6 @@ const siteStatus = document.getElementById('siteStatus');
 const pauseOnSite = document.getElementById('pauseOnSite');
 
 function updateDisabledState(settings) {
-  // The popup follows the OS theme only while adaptation is enabled.
-  document.documentElement.dataset.adapted = String(Boolean(settings.enabled));
-
   // Each dependent row lists the settings that must all be enabled. Disabling
   // a control changes only the UI; its saved preference remains available when
   // its dependencies are enabled again.
