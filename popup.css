@@ -66,23 +66,28 @@ h1 {
   opacity: 0.45;
 }
 
-/* Override the light palette when the browser reports a dark preference.
-   Layout and control sizes stay identical across the two appearances. */
+/* Override the light palette when the browser reports a dark preference and
+   theme adaptation is on. With adaptation off the popup stays light, like an
+   unadapted page. */
+:root[data-adapted="false"] {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
-  body {
+  :root:not([data-adapted="false"]) body {
     background: #202124;
     color: #e8eaed;
   }
 
-  .setting {
+  :root:not([data-adapted="false"]) .setting {
     border-top-color: #3c4043;
   }
 
-  .setting small {
+  :root:not([data-adapted="false"]) .setting small {
     color: #bdc1c6;
   }
 
-  #siteStatus {
+  :root:not([data-adapted="false"]) #siteStatus {
     color: #bdc1c6;
   }
 }

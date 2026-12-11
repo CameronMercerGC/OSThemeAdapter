@@ -2,9 +2,9 @@
 // popup.js, and (via importScripts) background.js. Edit defaults here only.
 const DEFAULT_SETTINGS = {
   enabled: true,
-  invertImages: true,
+  invertImages: false,
   preserveIcons: true,
-  preserveLogos: true,
+  preserveLogos: false,
   colorblindMode: false,
   respectSiteTheme: true
 };

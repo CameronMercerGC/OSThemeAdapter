@@ -6,6 +6,8 @@ uses plain JavaScript, HTML, CSS, and browser APIs, with no runtime dependencies
 or build step. Playwright is a development dependency used for automated
 browser tests.
 
+[Install from Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/nfcoingdjemecmmiofjiiikmbgbnmkho)
+
 ## Features
 
 - Detects the system preference with `prefers-color-scheme` and applies an
@@ -69,9 +71,9 @@ Open the toolbar popup to change these preferences:
 | Setting | Default | Effect |
 | --- | --- | --- |
 | Theme adaptation | On | Apply the light or dark page theme. |
-| Invert images | On | Invert eligible `<img>` and inline-style background images in dark mode. |
+| Invert images | Off | Invert eligible `<img>` and inline-style background images in dark mode. |
 | Preserve icons | On | Skip detected icons and likely small, near-square images. |
-| Preserve logos | On | Skip images or background images identified as logos, brands, or wordmarks. |
+| Preserve logos | Off | Skip images or background images identified as logos, brands, or wordmarks. |
 | Colorblind-friendly cues | Off | Add link, visited-link, button, and keyboard-focus cues in both themes. |
 | Respect site theme | On | Leave a page alone when its declared color scheme, surface, and text contrast indicate a readable existing theme. |
 | Pause on this site | Off | Stop adaptation on the current hostname in all tabs. |

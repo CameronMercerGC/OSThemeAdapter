@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "OS Theme Adapter",
-  "version": "1.0.8",
-  "description": "Adapts any webpage theme to match your OS dark/light mode preference",
+  "name": "OS Theme Adapter: Auto Dark Mode",
+  "version": "1.0.9",
+  "description": "Auto dark mode for any website. Matches your OS light/dark theme, with image and colorblind-friendly options.",
   "permissions": [
     "storage"
   ],
